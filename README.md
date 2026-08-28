@@ -1,232 +1,224 @@
-\# devops-final-pipeline
+# devops-final-pipeline
 
+Proyecto final del curso DevOps & Cloud de CoderHouse.
 
+El objetivo fue armar un pipeline de CI/CD para una aplicación desarrollada en Python/Flask, automatizando los tests, análisis de seguridad, construcción de la imagen Docker y despliegue en Kubernetes.
 
-Proyecto final del curso DevOps \& Cloud de CoderHouse.
+También se trabajó con Terraform para IaC y se agregó monitoreo con Prometheus y Grafana.
 
+## Tecnologías utilizadas
 
+- Python / Flask
+- Pytest
+- Git y GitHub
+- GitHub Actions
+- Docker
+- GitHub Container Registry
+- Kubernetes
+- Terraform
+- CodeQL
+- OWASP ZAP
+- Helm
+- Prometheus
+- Grafana
 
-El objetivo del proyecto es implementar un pipeline de CI/CD para automatizar las pruebas, construcción de la imagen Docker y despliegue de una aplicación Python en Kubernetes.
-
-
-
-\## Tecnologías utilizadas
-
-
-
-\- Python / Flask
-
-\- Git y GitHub
-
-\- GitHub Actions
-
-\- Docker
-
-\- GitHub Container Registry (GHCR)
-
-\- Kubernetes
-
-\- Terraform
-
-\- CodeQL
-
-
-
-\## Estructura
-
-
+## Estructura
 
 ```text
-
 devops-final-pipeline/
-
-├── .github/workflows/
-
-│   └── ci-cd.yml
-
-├── app/
-
-├── kubernetes/
-
-├── terraform/
-
-├── Dockerfile
-
-├── .dockerignore
-
-├── .gitignore
-
-└── README.md
-
+|
+|-- .github/workflows/
+|   `-- ci-cd.yml
+|
+|-- app/
+|-- kubernetes/
+|-- terraform/
+|-- Dockerfile
+|-- .dockerignore
+|-- .gitignore
+`-- README.md
 ```
 
+## Pipeline CI/CD
 
+El pipeline se ejecuta automáticamente cuando se hace un push o pull request a `main`.
 
-\## Pipeline
-
-
-
-El pipeline se ejecuta automáticamente cuando se realiza un push a la rama `main`.
-
-
-
-El flujo actual es:
-
-
+El flujo que quedó implementado es:
 
 ```text
-
-Tests ───────────┐
-
-CodeQL ──────────┼──> Docker Build \& Push ──> Deploy Kubernetes
-
-Terraform Check ─┘
-
+Tests -------------+
+CodeQL ------------+--> Docker Build & Push --> OWASP ZAP --> Deploy Kubernetes
+Terraform Check ---+
 ```
 
+Primero se ejecutan los tests, el análisis SAST con CodeQL y las validaciones de Terraform.
 
+Si estas etapas terminan correctamente se construye la imagen Docker y se publica en GHCR.
 
-Primero se ejecutan los tests de la aplicación con Pytest, el análisis de seguridad con CodeQL y las validaciones de Terraform.
+Después se ejecuta el análisis DAST con OWASP ZAP y finalmente se realiza el deploy en Kubernetes.
 
+Para el deploy se configuró un self-hosted runner en Windows, ya que el cluster utilizado para el proyecto es local.
 
+## Docker
 
-Si estas etapas finalizan correctamente, se construye la imagen Docker y se publica en GitHub Container Registry.
+La aplicación está containerizada con Docker.
 
-
-
-Finalmente se realiza el deploy en Kubernetes utilizando un self-hosted runner configurado en Windows.
-
-
-
-\## Docker
-
-
-
-La imagen de la aplicación se genera automáticamente desde el pipeline y se publica en GHCR con dos tags:
-
-
+El pipeline genera la imagen y la publica en GitHub Container Registry utilizando los tags:
 
 ```text
-
 latest
-
 <commit-sha>
-
 ```
 
-
-
-Para probar la imagen localmente también se puede ejecutar:
-
-
+Para probarla localmente:
 
 ```bash
-
 docker build -t devops-final-app .
-
 docker run -p 5000:5000 devops-final-app
-
 ```
 
+La aplicación queda disponible en el puerto `5000`.
 
+## Tests
 
-\## Kubernetes
-
-
-
-Para el despliegue se utilizaron los siguientes manifiestos:
-
-
-
-\- `deployment.yaml`
-
-\- `service.yaml`
-
-\- `ingress.yaml`
-
-\- `hpa.yaml`
-
-
-
-El Deployment utiliza 2 réplicas y tiene configurados requests y limits de recursos, además de readiness y liveness probes sobre `/health`.
-
-
-
-Luego de cada nueva imagen, el pipeline actualiza automáticamente el Deployment con la versión correspondiente al commit ejecutado.
-
-
-
-\## Terraform
-
-
-
-La configuración de Terraform se encuentra en la carpeta `terraform`.
-
-
-
-Como parte del pipeline se ejecutan:
-
-
+Los tests se realizan con Pytest y se ejecutan automáticamente desde GitHub Actions:
 
 ```bash
-
-terraform init -backend=false
-
-terraform fmt -check
-
-terraform validate
-
+pytest -v
 ```
 
+También se utiliza el endpoint `/health` para validar que la aplicación esté funcionando correctamente.
 
+## Terraform
 
-De esta forma se valida la configuración antes de continuar con el build y el deploy.
+Los archivos de Terraform se encuentran dentro de la carpeta `terraform`.
 
+En el pipeline se realizan las siguientes validaciones:
 
+```bash
+terraform init -backend=false
+terraform fmt -check
+terraform validate
+```
 
-\## Seguridad
+Esto permite validar la configuración de Terraform antes de continuar con el build.
 
+## Seguridad
 
+Para la parte de seguridad agregué dos tipos de análisis al pipeline.
 
-Se agregó CodeQL al pipeline para realizar análisis estático del código antes de generar la imagen Docker.
+**SAST:** se utiliza CodeQL para analizar el código Python.
 
+**DAST:** se utiliza OWASP ZAP Baseline Scan sobre la aplicación en ejecución.
 
+El análisis de ZAP se ejecuta después del Docker Build y antes del deploy en Kubernetes.
 
-\## CI/CD
+## Kubernetes
 
+Los manifiestos se encuentran en la carpeta `kubernetes`:
 
+- `deployment.yaml`
+- `service.yaml`
+- `ingress.yaml`
+- `hpa.yaml`
 
-El flujo final implementado es:
+La aplicación trabaja inicialmente con 2 réplicas.
 
+En el Deployment también se configuraron requests y limits de CPU y memoria, además de readiness y liveness probes utilizando `/health`.
 
+Después de generar una nueva imagen, el pipeline actualiza automáticamente el Deployment con la imagen correspondiente al commit.
+
+## HPA y uso de recursos
+
+Se configuró un Horizontal Pod Autoscaler con:
 
 ```text
-
-Push a main
-
-&#x20;   |
-
-&#x20;   +--> Tests
-
-&#x20;   +--> CodeQL
-
-&#x20;   +--> Terraform Check
-
-&#x20;             |
-
-&#x20;             v
-
-&#x20;      Docker Build \& Push
-
-&#x20;             |
-
-&#x20;             v
-
-&#x20;      Deploy Kubernetes
-
+Mínimo: 2 réplicas
+Máximo: 5 réplicas
+CPU objetivo: 50%
 ```
 
+También se definieron estos recursos para los containers:
 
+```text
+Requests:
+CPU: 100m
+Memory: 128Mi
 
-El deploy se realiza solamente si las etapas anteriores terminan correctamente.
+Limits:
+CPU: 500m
+Memory: 256Mi
+```
 
+Con esto busqué evitar asignar recursos de más y permitir que la aplicación pueda escalar según la demanda.
+
+## Monitoreo
+
+Para el monitoreo instalé `kube-prometheus-stack` mediante Helm.
+
+El stack quedó desplegado en el namespace `monitoring` e incluye principalmente:
+
+- Prometheus
+- Grafana
+- Alertmanager
+- kube-state-metrics
+- Node Exporter
+
+Para revisar los componentes:
+
+```bash
+kubectl get pods -n monitoring
+kubectl get svc -n monitoring
+```
+
+Grafana se puede acceder localmente haciendo un port-forward:
+
+```bash
+kubectl port-forward -n monitoring service/monitoring-grafana 3000:80
+```
+
+Luego se accede desde el navegador por `localhost:3000`.
+
+Se utilizaron los dashboards incluidos en el stack para visualizar información del cluster Kubernetes.
+
+## Validaciones
+
+Algunos comandos utilizados para validar el despliegue fueron:
+
+```bash
+kubectl get pods
+kubectl get deployment devops-final-app
+kubectl get services
+kubectl get ingress
+kubectl get hpa
+```
+
+Para validar el monitoreo:
+
+```bash
+kubectl get pods -n monitoring
+kubectl get svc -n monitoring
+```
+
+## Resultado
+
+El pipeline final quedó compuesto por:
+
+```text
+Push a main
+     |
+     +--> Tests
+     +--> CodeQL
+     +--> Terraform Check
+              |
+              v
+       Docker Build & Push
+              |
+              v
+         OWASP ZAP
+              |
+              v
+       Deploy Kubernetes
+```
+
+De esta forma quedaron integrados en el mismo proyecto el pipeline CI/CD, Docker, Terraform, Kubernetes, análisis de seguridad y monitoreo.
