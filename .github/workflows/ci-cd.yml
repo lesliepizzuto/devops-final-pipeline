@@ -14,6 +14,9 @@ permissions:
 
 jobs:
 
+  # ==========================================================
+  # 1. TESTS
+  # ==========================================================
   test:
     name: Run Tests
     runs-on: ubuntu-latest
@@ -38,10 +41,41 @@ jobs:
           pytest -v
 
 
+  # ==========================================================
+  # 2. SAST - CODEQL
+  # ==========================================================
+  sast:
+    name: SAST - CodeQL
+    runs-on: ubuntu-latest
+
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+
+  # ==========================================================
+  # 3. DOCKER BUILD + PUSH A GHCR
+  # ==========================================================
   docker-build:
     name: Docker Build and Push
     runs-on: ubuntu-latest
-    needs: test
+    needs:
+      - test
+      - sast
 
     steps:
       - name: Checkout repository
@@ -69,11 +103,16 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/devops-final-app:${{ github.sha }}
 
 
+  # ==========================================================
+  # 4. DEPLOY A KUBERNETES
+  # ==========================================================
   deploy:
     name: Deploy to Kubernetes
     runs-on: self-hosted
     needs: docker-build
 
+    # El despliegue solo se ejecuta en push a main.
+    # No se ejecuta desde Pull Requests.
     if: github.event_name == 'push'
 
     steps:
@@ -85,9 +124,12 @@ jobs:
           kubectl config current-context
           kubectl get nodes
 
-      - name: Apply Kubernetes deployment
+      - name: Apply Kubernetes manifests
         run: |
           kubectl apply -f kubernetes/deployment.yaml
+          kubectl apply -f kubernetes/service.yaml
+          kubectl apply -f kubernetes/ingress.yaml
+          kubectl apply -f kubernetes/hpa.yaml
 
       - name: Deploy exact image version
         run: |
@@ -101,3 +143,6 @@ jobs:
         run: |
           kubectl get pods
           kubectl get deployment devops-final-app
+          kubectl get services
+          kubectl get ingress
+          kubectl get hpa
