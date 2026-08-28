@@ -14,8 +14,8 @@ spec:
     spec:
       containers:
         - name: devops-final-app
-          image: devops-final-app:1.0
-          imagePullPolicy: IfNotPresent
+          image: ghcr.io/lesliepizzuto/devops-final-app:latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           resources:
