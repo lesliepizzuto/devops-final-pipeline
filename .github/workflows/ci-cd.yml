@@ -67,3 +67,37 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/devops-final-app:latest
             ghcr.io/${{ github.repository_owner }}/devops-final-app:${{ github.sha }}
+
+
+  deploy:
+    name: Deploy to Kubernetes
+    runs-on: self-hosted
+    needs: docker-build
+
+    if: github.event_name == 'push'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Kubernetes connection
+        run: |
+          kubectl config current-context
+          kubectl get nodes
+
+      - name: Apply Kubernetes deployment
+        run: |
+          kubectl apply -f kubernetes/deployment.yaml
+
+      - name: Deploy exact image version
+        run: |
+          kubectl set image deployment/devops-final-app devops-final-app=ghcr.io/${{ github.repository_owner }}/devops-final-app:${{ github.sha }}
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/devops-final-app --timeout=180s
+
+      - name: Verify deployment
+        run: |
+          kubectl get pods
+          kubectl get deployment devops-final-app
